@@ -4,8 +4,6 @@
 $ErrorActionPreference = 'Continue'
 $git = 'D:\Git\bin\git.exe'          # 本机 Git 路径
 $proxy = 'http://127.0.0.1:7890'     # Clash 代理，直连 GitHub 会超时
-$env:HTTPS_PROXY = $proxy
-$env:HTTP_PROXY = $proxy
 
 $root = $PSScriptRoot
 Set-Location $root
@@ -19,12 +17,12 @@ Copy-Item -LiteralPath "$root\dist\index.html" -Destination "$root\.ghpages\inde
 Set-Location "$root\.ghpages"
 & $git add -A
 & $git commit -m ("Deploy: " + (Get-Date -Format 'yyyy-MM-dd HH:mm'))
-& $git push origin gh-pages
+& $git -c "http.proxy=$proxy" -c "https.proxy=$proxy" push origin gh-pages
 
 Write-Host '[3/3] 提交源码到 main...' -ForegroundColor Cyan
 Set-Location $root
 & $git add -A
 & $git commit -m ("Update: " + (Get-Date -Format 'yyyy-MM-dd HH:mm'))
-& $git push origin main
+& $git -c "http.proxy=$proxy" -c "https.proxy=$proxy" push origin main
 
 Write-Host '完成。稍等 1 分钟访问你的 GitHub Pages 网址即可。' -ForegroundColor Green
