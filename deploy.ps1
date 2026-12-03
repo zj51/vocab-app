@@ -16,7 +16,7 @@ Write-Host '[2/4] 同步到 gh-pages 工作目录...' -ForegroundColor Cyan
 Get-ChildItem -LiteralPath $ghpages -Force |
   Where-Object { $_.Name -ne '.git' } |
   Remove-Item -Recurse -Force
-Copy-Item -LiteralPath (Join-Path $root 'dist\*') -Destination $ghpages -Recurse -Force
+Copy-Item -Path (Join-Path $root 'dist\*') -Destination $ghpages -Recurse -Force
 New-Item -ItemType File -Path (Join-Path $ghpages '.nojekyll') -Force | Out-Null
 
 Write-Host '[3/4] 提交并推送 gh-pages...' -ForegroundColor Cyan
