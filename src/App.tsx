@@ -11,6 +11,7 @@ import { ReportModal } from "./components/ReportModal";
 import { Btn } from "./components/ui";
 import { combo } from "./lib/keys";
 import { copyBackup, exportBackup } from "./lib/io";
+import { SPEECH_SILENT_EVENT } from "./lib/speech";
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("practice");
@@ -28,6 +29,12 @@ export default function App() {
 
   const settings = useSettings();
   const study = useStudy(notify);
+
+  useEffect(() => {
+    const onSilent = () => notify("朗读无声：请用 Edge 打开，或安装英语语音包");
+    window.addEventListener(SPEECH_SILENT_EVENT, onSilent);
+    return () => window.removeEventListener(SPEECH_SILENT_EVENT, onSilent);
+  }, [notify]);
 
   const fsR = useRef(false);
   fsR.current = fs;

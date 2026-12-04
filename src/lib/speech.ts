@@ -14,6 +14,21 @@ let voices: SpeechSynthesisVoice[] = [];
 let gen = 0;
 let timer: number | undefined;
 
+export const SPEECH_SILENT_EVENT = "zsb-speech-silent";
+let lastWarnAt = 0;
+
+/** 朗读迟迟不出声时通知界面提示用户，30 秒内只提醒一次 */
+function warnSilent() {
+  const now = Date.now();
+  if (now - lastWarnAt < 30000) return;
+  lastWarnAt = now;
+  try {
+    window.dispatchEvent(new CustomEvent(SPEECH_SILENT_EVENT));
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Chrome 的语音列表是异步填充的，首帧 getVoices() 往往为空 */
 function refresh() {
   if (!SS) return;
@@ -124,6 +139,11 @@ export function speak(t: string) {
         /* ignore */
       }
     }, 600);
+    // 1.6 秒还没开始发声，基本可以确定这台浏览器没有可用的英文语音
+    window.setTimeout(() => {
+      if (myGen !== gen || started) return;
+      warnSilent();
+    }, 1600);
   }, 180);
 }
 
