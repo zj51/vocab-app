@@ -56,10 +56,27 @@ export function hasEnglishVoice(): boolean {
 
 function pickVoice(): SpeechSynthesisVoice | null {
   refresh();
-  const exact = voices.find((v) => norm(v.lang) === norm(voiceCfg.accent));
-  if (exact) return exact;
-  const loose = voices.find((v) => norm(v.lang).startsWith(voiceCfg.accent.slice(0, 2)));
-  return loose || voices[0] || null;
+  const acc = norm(voiceCfg.accent);
+  const lang2 = acc.slice(0, 2);
+  // 关键：必须优先 localService === true 的系统本地语音。
+  // Chrome 的 Google 在线语音要走网络，国内直连不通，失败时还不报错，表现为静默无声。
+  const order: ((v: SpeechSynthesisVoice) => boolean)[] = [
+    (v) => norm(v.lang) === acc && v.localService,
+    (v) => norm(v.lang).startsWith(lang2) && v.localService,
+    (v) => norm(v.lang) === acc,
+    (v) => norm(v.lang).startsWith(lang2),
+  ];
+  for (const test of order) {
+    const hit = voices.find(test);
+    if (hit) return hit;
+  }
+  return voices[0] || null;
+}
+
+/** 供设置页展示：当前真正会使用的语音，以及它是本地还是在线 */
+export function currentVoice(): { name: string; lang: string; local: boolean } | null {
+  const v = pickVoice();
+  return v ? { name: v.name, lang: v.lang, local: v.localService } : null;
 }
 
 function buildUtter(text: string, onStart?: () => void): SpeechSynthesisUtterance {

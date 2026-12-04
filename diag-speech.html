@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>语音朗读诊断</title>
+<style>
+body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;margin:0;padding:18px;background:#f3f4fb;color:#1e2433}
+h1{font-size:18px;margin:0 0 6px}
+p.hint{font-size:13px;color:#6b7385;margin:0 0 12px}
+button{font-size:20px;padding:16px 28px;border:0;border-radius:12px;background:#4f46e5;color:#fff;cursor:pointer;width:100%}
+button.alt{background:#6b7385;font-size:14px;padding:10px;margin-top:8px;width:100%}
+#log{margin-top:14px;background:#fff;border:1px solid #e4e7f0;border-radius:10px;padding:12px;font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.7;white-space:pre-wrap;min-height:180px}
+#voices{margin-top:10px;background:#fff;border:1px solid #e4e7f0;border-radius:10px;padding:12px;font-size:13px;max-height:220px;overflow:auto;line-height:1.6}
+</style>
+</head>
+<body>
+<h1>语音朗读诊断</h1>
+<p class="hint">先点一下下面的按钮（浏览器要求用户点击后才允许发声），然后看日志。</p>
+<button id="go">测试朗读「accommodation」</button>
+<button id="beep" class="alt">测试提示音（Web Audio）</button>
+<div id="log"></div>
+<div id="voices"></div>
+<script>
+var logEl = document.getElementById("log");
+var t0 = 0;
+function log(s, cls) {
+  var line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.textContent = "+" + (t0 ? Date.now() - t0 : 0) + "ms  " + s;
+  logEl.appendChild(line);
+}
+function header(s) {
+  var line = document.createElement("div");
+  line.innerHTML = '<span class="k">' + s + "</span>";
+  logEl.appendChild(line);
+}
+
+header("环境");
+log("浏览器: " + navigator.userAgent);
+log("speechSynthesis 存在: " + ("speechSynthesis" in window));
+log("语音数量: " + (window.speechSynthesis ? speechSynthesis.getVoices().length : 0));
+log("AudioContext 存在: " + !!(window.AudioContext || window.webkitAudioContext));
+
+function dumpVoices(tag) {
+  var v = speechSynthesis.getVoices();
+  document.getElementById("voices").innerHTML =
+    "<b>" + tag + " 语音列表（" + v.length + " 个）</b><br>" +
+    (v.length ? v.map(function (x) {
+      return "· " + x.name + " | lang=" + x.lang + " | local=" + x.localService + " | default=" + x.default;
+    }).join("<br>") : "（空）");
+}
+dumpVoices("初始");
+speechSynthesis.onvoiceschanged = function () { dumpVoices("voiceschanged 后"); log("voiceschanged 触发，语音数量 " + speechSynthesis.getVoices().length); };
+
+document.getElementById("go").onclick = function () {
+  t0 = Date.now();
+  header("朗读测试");
+  speechSynthesis.cancel();
+  log("已 cancel");
+  setTimeout(function () {
+    var u = new SpeechSynthesisUtterance("accommodation");
+    u.lang = "en-US";
+    var v = speechSynthesis.getVoices().filter(function (x) { return x.lang.toLowerCase().indexOf("en") === 0; })[0];
+    if (v) { u.voice = v; log("选中语音: " + v.name + " / " + v.lang); }
+    else { log("没有找到 en 语音，使用默认引擎", "bad"); }
+    u.onstart = function () { log("onstart —— 引擎开始发声", "ok"); };
+u.onboundary = function () { log("onboundary"); };
+    u.onend = function () { log("onend —— 朗读结束（如果没听到声音，就是系统音频输出问题）", "ok"); };
+    u.onerror = function (e) { log("onerror: " + e.error + " / " + (e.message || ""), "bad"); };
+    speechSynthesis.speak(u);
+    log("已调用 speak()");
+    setTimeout(function () {
+      log("800ms 后 speaking=" + speechSynthesis.speaking + " pending=" + speechSynthesis.pending + " paused=" + speechSynthesis.paused);
+    }, 800);
+  }, 200);
+};
+
+document.getElementById("beep").onclick = function () {
+  t0 = Date.now();
+  header("提示音测试");
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var c = new AC();
+    log("AudioContext state = " + c.state);
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = "sine"; o.frequency.value = 880;
+    g.gain.value = 0.3;
+    o.connect(g); g.connect(c.destination);
+    o.start(); o.stop(c.currentTime + 0.5);
+    log("已发声 880Hz 0.5 秒 —— 听到叮声说明音频输出正常");
+  } catch (e) { log("失败: " + e.message, "bad"); }
+};
+</script>
+</body>
+</html>
