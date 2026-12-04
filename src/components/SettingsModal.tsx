@@ -3,7 +3,7 @@ import type { Study } from "../hooks/useStudy";
 import { KEY_DEF, KEY_NAME, type KeyAct, type Settings } from "../hooks/useSettings";
 import { Btn, Check, Modal, SecTitle, Sel } from "./ui";
 import { SND_NAME, playSnd, type SndKind } from "../lib/sound";
-import { speak } from "../lib/speech";
+import { englishVoices, hasEnglishVoice, speak, speechSupported } from "../lib/speech";
 import { combo, pretty } from "../lib/keys";
 
 const SND_LABEL: [SndKind, string][] = [
@@ -111,6 +111,15 @@ export function SettingsModal({
           试听
         </Btn>
       </div>
+      {speechSupported() && !hasEnglishVoice() ? (
+        <p className="mt-2 text-xs leading-relaxed text-[var(--bad)]">
+          未检测到英文语音，朗读会没声音。请换用 Microsoft Edge 打开，或在 Windows「设置 → 时间和语言 → 语音」里安装「英语（美国）」语音包。
+        </p>
+      ) : (
+        <p className="mt-2 text-xs text-muted">
+          当前语音：{englishVoices()[0]?.name || "浏览器默认"}。如果点「试听」没声音，先点一下页面空白处再试（浏览器要求先有一次点击才允许发声）。
+        </p>
+      )}
 
       <SecTitle>提示音</SecTitle>
       <div className="space-y-2.5 text-sm">
