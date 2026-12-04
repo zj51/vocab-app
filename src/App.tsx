@@ -31,7 +31,7 @@ export default function App() {
   const study = useStudy(notify);
 
   useEffect(() => {
-    const onSilent = () => notify("朗读无声：请用 Edge 打开，或安装英语语音包");
+    const onSilent = () => notify("朗读无声：设置 → 朗读里换成本地语音，或改用 Edge 打开");
     window.addEventListener(SPEECH_SILENT_EVENT, onSilent);
     return () => window.removeEventListener(SPEECH_SILENT_EVENT, onSilent);
   }, [notify]);

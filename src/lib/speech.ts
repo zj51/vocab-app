@@ -96,9 +96,10 @@ export function currentVoice(): { name: string; lang: string; local: boolean } |
 
 function buildUtter(text: string, onStart?: () => void): SpeechSynthesisUtterance {
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = voiceCfg.accent;
-  u.rate = voiceCfg.rate;
   const v = pickVoice();
+  // 语言跟随真实选中的语音：选英音但只有本地 en-US 语音时，lang 必须是 en-US
+  u.lang = v ? v.lang : voiceCfg.accent;
+  u.rate = voiceCfg.rate;
   if (v) u.voice = v;
   if (onStart) u.onstart = onStart;
   return u;

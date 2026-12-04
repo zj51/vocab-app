@@ -128,7 +128,7 @@ export function SettingsModal({
         if (!v.local)
           return (
             <p className="mt-2 text-xs leading-relaxed text-[var(--bad)]">
-              当前用的是浏览器的在线语音「{v.name}」。Chrome 的在线语音在国内连不上，会完全没声音；改用 Microsoft Edge 打开即可正常朗读，不需要加速器。
+              当前用的是在线语音「{v.name}」，国内直连不通，会完全没声音。装好英文语音包后这里会变成「本地系统语音」，或用 Microsoft Edge 打开也能正常朗读。
             </p>
           );
         return (
