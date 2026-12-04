@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSettings } from "./hooks/useSettings";
 import { useStudy } from "./hooks/useStudy";
-import { BottomNav, Header, type Tab } from "./components/Header";
+import { BottomNav, Header } from "./components/Header";
 import { PracticeView } from "./components/PracticeView";
 import { StatsView } from "./components/StatsView";
 import { LibraryView } from "./components/LibraryView";
@@ -14,7 +14,6 @@ import { copyBackup, exportBackup } from "./lib/io";
 import { SPEECH_SILENT_EVENT } from "./lib/speech";
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("practice");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fs, setFs] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
@@ -29,6 +28,7 @@ export default function App() {
 
   const settings = useSettings();
   const study = useStudy(notify, settings.answerFeedback);
+  const { tab, setTab } = study;
 
   useEffect(() => {
     const onSilent = () => notify("朗读无声：设置 → 朗读里换成本地语音，或改用 Edge 打开");

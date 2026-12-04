@@ -7,6 +7,7 @@ import { speak } from "../lib/speech";
 import { BOX_DAYS, cCn, cEn, checkEnglish, cnMatch, ld, shuffle, splitCn, sv, today, wk } from "../lib/utils";
 import { topEntries } from "../lib/derive";
 import { countFeedbackEnter } from "../lib/answerFeedback.js";
+import { loadResumeState, restoreResumeSession, saveResumeState, type ResumeTab } from "../lib/resume.js";
 
 /** state + ref 同步：回调/定时器里永远读到最新值 */
 function useSync<T>(init: T | (() => T)) {
@@ -54,11 +55,12 @@ export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeed
   });
   const [users, setUsers] = useState<string[]>(boot.us);
   const [user, setUser] = useState(boot.u);
+  const [resumeBoot] = useState(() => loadResumeState(boot.u));
   const [data, setData, dataR] = useSync<UserData>(() => loadUser(boot.u));
   const [f, setF, fR] = useSync<Filters>(() => {
     const m = localStorage.getItem("zsb_mode") as Mode,
       o = localStorage.getItem("zsb_order") as Order;
-    return {
+    return resumeBoot?.filters ?? {
       mode: MODES.includes(m) ? m : "EN_CN",
       order: ORDERS.includes(o) ? o : "seq",
       wrongOnly: false,
@@ -68,6 +70,7 @@ export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeed
       group: "ALL",
     };
   });
+  const [tab, setTabState, tabR] = useSync<ResumeTab>(resumeBoot?.tab ?? "practice");
   const [sess, setSess, sessR] = useSync<Sess>({ list: [], idx: 0, kind: "normal" });
   const [q, setQ, qR] = useSync<QState>(emptyQ);
   const [input, setInput, inputR] = useSync("");
@@ -78,6 +81,7 @@ export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeed
   const [rev, setRev] = useState(0);
   const [focusTick, setFocusTick] = useState(0);
 
+  const restoredAtR = useRef<{ user: string; rev: number } | null>(null);
   const timerR = useRef(0);
   const feedbackTimerR = useRef(0);
   const feedbackEnterR = useRef(0);
@@ -166,6 +170,7 @@ export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeed
     if (!list.length) {
       setSess({ list, idx: 0, kind });
       setQ({ ...emptyQ });
+      saveResumeState(user, { filters: F, tab: tabR.current, kind, index: 0, words: [], currentWord: null });
       return;
     }
     if (idx >= list.length) idx = 0;
@@ -174,6 +179,14 @@ export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeed
     const ch = F.mode === "CHOICE" ? makeChoices(it) : { choices: [], correct: -1 };
     setSess({ list, idx, kind });
     setQ({ ...emptyQ, ...ch });
+    saveResumeState(user, {
+      filters: F,
+      tab: tabR.current,
+      kind,
+      index: idx,
+      words: list.map((word) => wk(word.en)),
+      currentWord: wk(it.en),
+    });
     setFocusTick((t) => t + 1);
     if (kind === "normal" && F.order === "seq") {
       const k = progKey(F);
@@ -204,7 +217,23 @@ export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeed
   }
 
   useEffect(() => {
-    go(fR.current);
+    const previous = restoredAtR.current;
+    if (previous?.user === user && previous.rev === rev) return;
+    restoredAtR.current = { user, rev };
+    if (previous?.user === user) {
+      go(fR.current);
+      return;
+    }
+    const saved = loadResumeState(user);
+    if (saved) {
+      const F = sanitize(saved.filters);
+      setF(F);
+      const restored = restoreResumeSession(dataR.current.vocab, saved);
+      const list = restored.list.length ? restored.list : buildList(F, restored.kind);
+      loadQ(list, restored.list.length ? restored.index : 0, restored.kind, F);
+    } else {
+      go(fR.current);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rev, user]);
 
@@ -232,6 +261,20 @@ export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeed
     }
     if ("lesson" in p) n.group = "ALL";
     go(n);
+  }
+
+  function setTab(next: ResumeTab) {
+    setTabState(next);
+    const S = sessR.current;
+    const current = S.list[S.idx];
+    saveResumeState(user, {
+      filters: fR.current,
+      tab: next,
+      kind: S.kind,
+      index: S.idx,
+      words: S.list.map((word) => wk(word.en)),
+      currentWord: current ? wk(current.en) : null,
+    });
   }
 
   /* ---------- 判题 ---------- */
@@ -641,7 +684,14 @@ export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeed
     localStorage.setItem("zsb_current_user", u);
     setData(loadUser(u));
     setUser(u);
-    setF((x) => ({ ...x, unit: "ALL", lesson: "ALL", group: "ALL", wrongOnly: false, starOnly: false }));
+    const saved = loadResumeState(u);
+    if (saved) {
+      setF(saved.filters);
+      setTabState(saved.tab);
+    } else {
+      setF((x) => ({ ...x, unit: "ALL", lesson: "ALL", group: "ALL", wrongOnly: false, starOnly: false }));
+      setTabState("practice");
+    }
   }
   function addUser(name: string) {
     const n = name.trim();
@@ -685,9 +735,9 @@ export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeed
   const cur: Word | undefined = sess.list[sess.idx];
 
   return {
-    users, user, data, f, sess, cur, q, input, setInput, streak, chal, left, report, focusTick,
+    users, user, data, f, tab, sess, cur, q, input, setInput, streak, chal, left, report, focusTick,
     units, lessons, groups, wrongSet, starSet,
-    setFilter, judge, submit, pick, showAnswer, hint, forceOk, removeWrong, next, enterNext, prev, speakCurrent, toggleStar,
+    setFilter, setTab, judge, submit, pick, showAnswer, hint, forceOk, removeWrong, next, enterNext, prev, speakCurrent, toggleStar,
     startToday, startQuiz, startTop, startChallenge, closeReport, retryReport, resetProgress, updateOpt,
     addWords, editWord, delWord, restore, resetDefault, clearAll, switchUser, addUser, delUser,
     scoped: () => scoped(),

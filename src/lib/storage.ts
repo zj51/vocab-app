@@ -1,6 +1,7 @@
 import type { UserData, Word } from "../types";
 import { DEFAULT_VOCAB } from "../data/defaultVocab";
 import { ld, sv, wk } from "./utils";
+import { removeResumeState } from "./resume.js";
 
 /** 沿用原版 localStorage 键名，旧数据可直接读取 */
 export function loadUser(u: string): UserData {
@@ -56,4 +57,5 @@ export function removeUserData(u: string) {
       delete last[`zsb_${k}_${u}`];
     }
   );
+  removeResumeState(u);
 }
