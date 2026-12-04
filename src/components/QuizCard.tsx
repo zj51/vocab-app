@@ -240,7 +240,7 @@ export function QuizCard({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      q.answered ? study.next() : study.submit();
+                      q.answered ? study.enterNext() : study.submit();
                     }
                   }}
                   placeholder={f.mode === "EN_CN" ? "输入中文释义，回车提交…" : "输入英文单词，回车提交…"}

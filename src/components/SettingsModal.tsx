@@ -27,7 +27,7 @@ export function SettingsModal({
 }) {
   const [cap, setCap] = useState<KeyAct | null>(null);
   const { opt } = study.data;
-  const { sfx, voice, keys } = settings;
+  const { sfx, voice, keys, answerFeedback } = settings;
 
   useEffect(() => {
     if (!cap) return;
@@ -69,6 +69,44 @@ export function SettingsModal({
         <Check checked={opt.rw} onChange={(v) => study.updateOpt({ rw: v })}>
           ❌ 答错朗读
         </Check>
+      </div>
+      <div className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+        <label className="flex items-center gap-2">
+          答对后答案显示
+          <Sel
+            value={answerFeedback.correctSeconds}
+            onChange={(e) => settings.updateAnswerFeedback({ correctSeconds: +e.target.value })}
+          >
+            {Array.from({ length: 10 }, (_, i) => i + 1).map((seconds) => (
+              <option key={seconds} value={seconds}>
+                {seconds} 秒
+              </option>
+            ))}
+          </Sel>
+        </label>
+        <label className="flex items-center gap-2">
+          答错后答案显示
+          <Sel
+            value={answerFeedback.wrongSeconds}
+            onChange={(e) => settings.updateAnswerFeedback({ wrongSeconds: +e.target.value })}
+          >
+            {Array.from({ length: 10 }, (_, i) => i + 1).map((seconds) => (
+              <option key={seconds} value={seconds}>
+                {seconds} 秒
+              </option>
+            ))}
+          </Sel>
+        </label>
+        <label className="flex items-center gap-2">
+          答对后回车
+          <Sel
+            value={answerFeedback.correctEnterCount}
+            onChange={(e) => settings.updateAnswerFeedback({ correctEnterCount: e.target.value === "2" ? 2 : 1 })}
+          >
+            <option value={1}>按 1 次进入下一题</option>
+            <option value={2}>按 2 次进入下一题</option>
+          </Sel>
+        </label>
       </div>
       <label className="mt-3 flex items-center gap-2 text-sm">
         每日目标

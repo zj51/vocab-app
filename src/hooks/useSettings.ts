@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { ld, sv } from "../lib/utils";
 import { SFX_DEF, sfxCfg, type Sfx } from "../lib/sound";
 import { VOICE_DEF, voiceCfg, type VoiceCfg } from "../lib/speech";
+import { ANSWER_FEEDBACK_DEFAULT, parseAnswerFeedback } from "../lib/answerFeedback.js";
+import type { AnswerFeedbackSettings } from "../types";
 
 export type KeyAct = "next" | "prev" | "speak" | "answer" | "fs";
 export const KEY_DEF: Record<KeyAct, string> = {
@@ -49,6 +51,13 @@ export function useSettings() {
   const [fsz, setFsz] = useState<number>(() => ld("zsb_fsz", 2));
   useEffect(() => sv("zsb_fsz", fsz), [fsz]);
 
+  const [answerFeedback, setAnswerFeedback] = useState<AnswerFeedbackSettings>(() =>
+    parseAnswerFeedback(ld<unknown>("zsb_answer_feedback", ANSWER_FEEDBACK_DEFAULT))
+  );
+  useEffect(() => sv("zsb_answer_feedback", answerFeedback), [answerFeedback]);
+  const updateAnswerFeedback = (p: Partial<AnswerFeedbackSettings>) =>
+    setAnswerFeedback((current) => parseAnswerFeedback({ ...current, ...p }));
+
   return {
     theme,
     toggleTheme: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
@@ -62,6 +71,8 @@ export function useSettings() {
     toggleTags: () => setHideTags((h) => !h),
     fsz,
     changeFsz: (d: number) => setFsz((f) => Math.max(1.2, Math.min(4, +(f + d).toFixed(2)))),
+    answerFeedback,
+    updateAnswerFeedback,
   };
 }
 

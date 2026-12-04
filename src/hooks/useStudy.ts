@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Chal, Filters, Mode, Opts, Order, QState, Report, SessionKind, UserData, Word } from "../types";
+import type { AnswerFeedbackSettings, Chal, Filters, Mode, Opts, Order, QState, Report, SessionKind, UserData, Word } from "../types";
 import { loadUser, removeUserData, saveUser } from "../lib/storage";
 import { DEFAULT_VOCAB } from "../data/defaultVocab";
 import { playSnd } from "../lib/sound";
 import { speak } from "../lib/speech";
 import { BOX_DAYS, cCn, cEn, checkEnglish, cnMatch, ld, shuffle, splitCn, sv, today, wk } from "../lib/utils";
 import { topEntries } from "../lib/derive";
+import { countFeedbackEnter } from "../lib/answerFeedback.js";
 
 /** state + ref 同步：回调/定时器里永远读到最新值 */
 function useSync<T>(init: T | (() => T)) {
@@ -44,7 +45,7 @@ const ORDERS: Order[] = ["seq", "rand", "smart"];
 export const progKey = (F: Filters) =>
   [F.mode, F.order, F.wrongOnly, F.starOnly, F.unit, F.lesson, F.group].join("_");
 
-export function useStudy(notify: (m: string) => void) {
+export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeedbackSettings) {
   const [boot] = useState(() => {
     let us = ld<string[]>("zsb_users_list", ["默认用户"]);
     if (!Array.isArray(us) || !us.length) us = ["默认用户"];
@@ -78,6 +79,8 @@ export function useStudy(notify: (m: string) => void) {
   const [focusTick, setFocusTick] = useState(0);
 
   const timerR = useRef(0);
+  const feedbackTimerR = useRef(0);
+  const feedbackEnterR = useRef(0);
   const chalTimerR = useRef(0);
   const quizRes = useRef<Record<string, 0 | 1>>({});
   const lastRun = useRef<() => void>(() => {});
@@ -157,6 +160,8 @@ export function useStudy(notify: (m: string) => void) {
 
   function loadQ(list: Word[], idx: number, kind: SessionKind, F: Filters = fR.current) {
     clearTimeout(timerR.current);
+    clearTimeout(feedbackTimerR.current);
+    feedbackEnterR.current = 0;
     setInput("");
     if (!list.length) {
       setSess({ list, idx: 0, kind });
@@ -206,10 +211,18 @@ export function useStudy(notify: (m: string) => void) {
   useEffect(
     () => () => {
       clearTimeout(timerR.current);
+      clearTimeout(feedbackTimerR.current);
       clearInterval(chalTimerR.current);
     },
     []
   );
+
+  function scheduleFeedbackHide(seconds: number) {
+    clearTimeout(feedbackTimerR.current);
+    feedbackTimerR.current = window.setTimeout(() => {
+      if (qR.current.answered && qR.current.revealed) patchQ({ revealed: false });
+    }, seconds * 1000);
+  }
 
   function setFilter(p: Partial<Filters>) {
     const n = { ...fR.current, ...p };
@@ -267,8 +280,19 @@ export function useStudy(notify: (m: string) => void) {
       qp.fb = { text: m, kind: "ok" };
       playSnd(day.n === opt.goal ? "done" : "correct");
       if (opt.rc || F.mode === "DICT") speak(en);
-      if (opt.autoNext || isChal)
-        timerR.current = window.setTimeout(next, isChal ? 350 : F.mode === "CARD" ? 450 : F.mode === "CHOICE" ? 900 : 1100);
+      if (F.mode !== "CARD") scheduleFeedbackHide(answerFeedback.correctSeconds);
+      if (opt.autoNext || isChal) {
+        const delay =
+          F.mode === "CARD"
+            ? isChal
+              ? 350
+              : 450
+            : Math.max(isChal ? 350 : F.mode === "CHOICE" ? 900 : 1100, answerFeedback.correctSeconds * 1000);
+        timerR.current = window.setTimeout(
+          next,
+          delay
+        );
+      }
     } else {
       if (!Q.failed) {
         st.box = 0;
@@ -296,8 +320,9 @@ export function useStudy(notify: (m: string) => void) {
           text = "❌ 连续错误 3 次，已加入错题本，答案已显示";
           st.currentFail = 0;
         } else text = "❌ 回答错误，请看正确答案";
+        if (F.mode !== "CARD") scheduleFeedbackHide(answerFeedback.wrongSeconds);
         if ((opt.autoNext || isChal) && F.mode !== "CARD")
-          timerR.current = window.setTimeout(next, isChal ? 900 : 2200);
+          timerR.current = window.setTimeout(next, Math.max(isChal ? 900 : 2200, answerFeedback.wrongSeconds * 1000));
       }
       qp.fb = { text, kind: "bad" };
     }
@@ -377,6 +402,7 @@ export function useStudy(notify: (m: string) => void) {
     const dl = dataR.current.log[today()];
     if (S.kind === "quiz") quizRes.current[k] = 1;
     patchQ({ answered: true, revealed: true, addedWrong: false, fb: { text: "✔ 已改判为正确", kind: "ok" } });
+    if (fR.current.mode !== "CARD") scheduleFeedbackHide(answerFeedback.correctSeconds);
     playSnd("correct");
     patchData((d) => ({
       ...d,
@@ -384,7 +410,8 @@ export function useStudy(notify: (m: string) => void) {
       stats: { ...d.stats, [k]: st },
       log: dl && dl.ok < dl.n ? { ...d.log, [today()]: { ...dl, ok: dl.ok + 1 } } : d.log,
     }));
-    if (dataR.current.opt.autoNext) timerR.current = window.setTimeout(next, 900);
+    if (dataR.current.opt.autoNext)
+      timerR.current = window.setTimeout(next, Math.max(900, answerFeedback.correctSeconds * 1000));
   }
 
   function removeWrong() {
@@ -399,6 +426,7 @@ export function useStudy(notify: (m: string) => void) {
     const nl = S.list.filter((_, i) => i !== S.idx);
     patchQ({ fb: { text: "🗑️ 已移出错题本", kind: "ok" } });
     clearTimeout(timerR.current);
+    clearTimeout(feedbackTimerR.current);
     timerR.current = window.setTimeout(() => loadQ(nl, S.idx, S.kind), 350);
   }
 
@@ -411,6 +439,18 @@ export function useStudy(notify: (m: string) => void) {
     let list = S.list;
     if (i === 0 && fR.current.order === "rand" && S.kind === "normal") list = shuffle([...list]);
     loadQ(list, i, S.kind);
+  }
+
+  function enterNext() {
+    const Q = qR.current;
+    if (!Q.answered) return;
+    if (Q.fb?.kind === "ok") {
+      clearTimeout(timerR.current);
+      const { count, shouldAdvance } = countFeedbackEnter(feedbackEnterR.current, answerFeedback.correctEnterCount);
+      feedbackEnterR.current = count;
+      if (!shouldAdvance) return;
+    }
+    next();
   }
 
   function prev() {
@@ -492,6 +532,7 @@ export function useStudy(notify: (m: string) => void) {
   function finishChal() {
     clearInterval(chalTimerR.current);
     clearTimeout(timerR.current);
+    clearTimeout(feedbackTimerR.current);
     const c = chalR.current;
     if (!c) return;
     setChal(null);
@@ -504,6 +545,7 @@ export function useStudy(notify: (m: string) => void) {
 
   function finishQuiz() {
     clearTimeout(timerR.current);
+    clearTimeout(feedbackTimerR.current);
     const S = sessR.current,
       r = quizRes.current;
     const good = S.list.filter((v) => r[wk(v.en)] === 1).length;
@@ -645,7 +687,7 @@ export function useStudy(notify: (m: string) => void) {
   return {
     users, user, data, f, sess, cur, q, input, setInput, streak, chal, left, report, focusTick,
     units, lessons, groups, wrongSet, starSet,
-    setFilter, judge, submit, pick, showAnswer, hint, forceOk, removeWrong, next, prev, speakCurrent, toggleStar,
+    setFilter, judge, submit, pick, showAnswer, hint, forceOk, removeWrong, next, enterNext, prev, speakCurrent, toggleStar,
     startToday, startQuiz, startTop, startChallenge, closeReport, retryReport, resetProgress, updateOpt,
     addWords, editWord, delWord, restore, resetDefault, clearAll, switchUser, addUser, delUser,
     scoped: () => scoped(),

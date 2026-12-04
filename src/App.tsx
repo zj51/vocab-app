@@ -28,7 +28,7 @@ export default function App() {
   }, []);
 
   const settings = useSettings();
-  const study = useStudy(notify);
+  const study = useStudy(notify, settings.answerFeedback);
 
   useEffect(() => {
     const onSilent = () => notify("朗读无声：设置 → 朗读里换成本地语音，或改用 Edge 打开");
@@ -113,7 +113,7 @@ export default function App() {
           }
         }
         if (c === "Enter" && s.q.answered) {
-          s.next();
+          s.enterNext();
           return;
         }
       }

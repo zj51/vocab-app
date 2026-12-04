@@ -28,6 +28,12 @@ export interface Opts {
   goal: number;
 }
 
+export interface AnswerFeedbackSettings {
+  correctSeconds: number;
+  wrongSeconds: number;
+  correctEnterCount: 1 | 2;
+}
+
 export interface UserData {
   vocab: Word[];
   wrong: string[];
