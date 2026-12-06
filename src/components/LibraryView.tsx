@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Study } from "../hooks/useStudy";
 import type { Word } from "../types";
-import { Btn, Card, Dots, Modal, inputCls } from "./ui";
+import { Btn, Card, Dots, Modal, Sel, inputCls } from "./ui";
 import { wordStatus, type WStatus } from "../lib/derive";
 import { cCn, cEn, wk } from "../lib/utils";
 import { speak } from "../lib/speech";
@@ -23,13 +23,22 @@ export function LibraryView({ study }: { study: Study }) {
   const { data } = study;
   const [q, setQ] = useState("");
   const [flt, setFlt] = useState<Filter>("all");
+  const [unit, setUnit] = useState("ALL");
+  const [group, setGroup] = useState("ALL");
   const [limit, setLimit] = useState(50);
   const [edit, setEdit] = useState<{ i: number | null; w: Word } | null>(null);
 
+  const units = useMemo(() => [...new Set(data.vocab.map((word) => word.unit).filter(Boolean))], [data.vocab]);
+  const groups = useMemo(
+    () => [...new Set(data.vocab.filter((word) => unit === "ALL" || word.unit === unit).map((word) => word.group).filter(Boolean))],
+    [data.vocab, unit]
+  );
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     const out: { v: Word; i: number }[] = [];
     data.vocab.forEach((v, i) => {
+      if (unit !== "ALL" && v.unit !== unit) return;
+      if (group !== "ALL" && v.group !== group) return;
       if (s && !v.en.toLowerCase().includes(s) && !v.cn.toLowerCase().includes(s)) return;
       const k = wk(v.en);
       if (flt === "wrong" && !study.wrongSet.has(k)) return;
@@ -38,7 +47,7 @@ export function LibraryView({ study }: { study: Study }) {
       out.push({ v, i });
     });
     return out;
-  }, [data, q, flt, study.wrongSet, study.starSet]);
+  }, [data, q, flt, unit, group, study.wrongSet, study.starSet]);
 
   function save() {
     if (!edit) return;
@@ -87,6 +96,33 @@ export function LibraryView({ study }: { study: Study }) {
             setLimit(50);
           }}
         />
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <label className="flex flex-col gap-1 text-xs text-muted">
+            单元
+            <Sel
+              value={unit}
+              onChange={(e) => {
+                setUnit(e.target.value);
+                setGroup("ALL");
+                setLimit(50);
+              }}
+            >
+              <option value="ALL">全部单元</option>
+              {units.map((value) => (
+                <option key={value} value={value}>{value}</option>
+              ))}
+            </Sel>
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted">
+            词组
+            <Sel value={group} onChange={(e) => { setGroup(e.target.value); setLimit(50); }}>
+              <option value="ALL">全部词组</option>
+              {groups.map((value) => (
+                <option key={value} value={value}>{value}</option>
+              ))}
+            </Sel>
+          </label>
+        </div>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {FILTERS.map((f) => (
             <Btn
@@ -109,7 +145,7 @@ export function LibraryView({ study }: { study: Study }) {
           <p className="p-6 text-center text-sm text-muted">没有匹配的单词</p>
         ) : (
           <ul className="divide-y divide-line">
-            {rows.slice(0, limit).map(({ v, i }) => {
+            {rows.slice(0, limit).map(({ v, i }, rowIndex) => {
               const k = wk(v.en),
                 x = data.stats[k];
               return (
@@ -123,6 +159,30 @@ export function LibraryView({ study }: { study: Study }) {
                     <div className="truncate text-xs text-muted" title={v.cn}>
                       {cCn(v.cn)}
                     </div>
+                  </div>
+                  <div className="flex shrink-0 flex-col">
+                    <Btn
+                      s="sm"
+                      v="ghost"
+                      className="!px-1.5 !py-0"
+                      title="上移单词"
+                      aria-label={`上移 ${cEn(v.en)}`}
+                      disabled={rowIndex === 0}
+                      onClick={() => study.moveWord(i, rows[rowIndex - 1].i)}
+                    >
+                      ↑
+                    </Btn>
+                    <Btn
+                      s="sm"
+                      v="ghost"
+                      className="!px-1.5 !py-0"
+                      title="下移单词"
+                      aria-label={`下移 ${cEn(v.en)}`}
+                      disabled={rowIndex === rows.length - 1}
+                      onClick={() => study.moveWord(i, rows[rowIndex + 1].i)}
+                    >
+                      ↓
+                    </Btn>
                   </div>
                   <Btn s="sm" v="ghost" onClick={() => study.toggleStar(v)}>
                     {study.starSet.has(k) ? "⭐" : "☆"}

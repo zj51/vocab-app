@@ -8,6 +8,7 @@ import { BOX_DAYS, cCn, cEn, checkEnglish, cnMatch, ld, shuffle, splitCn, sv, to
 import { topEntries } from "../lib/derive";
 import { countFeedbackEnter } from "../lib/answerFeedback.js";
 import { loadResumeState, restoreResumeSession, saveResumeState, type ResumeTab } from "../lib/resume.js";
+import { reorderWords } from "../lib/reorder.js";
 
 /** state + ref 同步：回调/定时器里永远读到最新值 */
 function useSync<T>(init: T | (() => T)) {
@@ -635,6 +636,12 @@ export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeed
     patchData((d) => ({ ...d, vocab: d.vocab.filter((_, j) => j !== i) }));
     bump();
   }
+  function moveWord(fromIndex: number, toIndex: number) {
+    const vocab = reorderWords(dataR.current.vocab, fromIndex, toIndex);
+    if (vocab === dataR.current.vocab) return;
+    patchData((d) => ({ ...d, vocab }));
+    bump();
+  }
   function restore(p: {
     vocabulary?: Word[];
     wrongWords?: string[];
@@ -739,7 +746,7 @@ export function useStudy(notify: (m: string) => void, answerFeedback: AnswerFeed
     units, lessons, groups, wrongSet, starSet,
     setFilter, setTab, judge, submit, pick, showAnswer, hint, forceOk, removeWrong, next, enterNext, prev, speakCurrent, toggleStar,
     startToday, startQuiz, startTop, startChallenge, closeReport, retryReport, resetProgress, updateOpt,
-    addWords, editWord, delWord, restore, resetDefault, clearAll, switchUser, addUser, delUser,
+    addWords, editWord, delWord, moveWord, restore, resetDefault, clearAll, switchUser, addUser, delUser,
     scoped: () => scoped(),
     flip: showAnswer,
   };
