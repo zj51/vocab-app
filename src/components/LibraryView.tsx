@@ -5,6 +5,7 @@ import { Btn, Card, Dots, Modal, Sel, inputCls } from "./ui";
 import { wordStatus, type WStatus } from "../lib/derive";
 import { cCn, cEn, wk } from "../lib/utils";
 import { speak } from "../lib/speech";
+import { getLibraryGroups, getLibraryLessons, matchesLibraryLocation } from "../lib/libraryFilters.js";
 
 type Filter = "all" | "wrong" | "star" | WStatus;
 const FILTERS: { id: Filter; label: string }[] = [
@@ -24,21 +25,19 @@ export function LibraryView({ study }: { study: Study }) {
   const [q, setQ] = useState("");
   const [flt, setFlt] = useState<Filter>("all");
   const [unit, setUnit] = useState("ALL");
+  const [lesson, setLesson] = useState("ALL");
   const [group, setGroup] = useState("ALL");
   const [limit, setLimit] = useState(50);
   const [edit, setEdit] = useState<{ i: number | null; w: Word } | null>(null);
 
   const units = useMemo(() => [...new Set(data.vocab.map((word) => word.unit).filter(Boolean))], [data.vocab]);
-  const groups = useMemo(
-    () => [...new Set(data.vocab.filter((word) => unit === "ALL" || word.unit === unit).map((word) => word.group).filter(Boolean))],
-    [data.vocab, unit]
-  );
+  const lessons = useMemo(() => getLibraryLessons(data.vocab, unit), [data.vocab, unit]);
+  const groups = useMemo(() => getLibraryGroups(data.vocab, unit, lesson), [data.vocab, unit, lesson]);
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     const out: { v: Word; i: number }[] = [];
     data.vocab.forEach((v, i) => {
-      if (unit !== "ALL" && v.unit !== unit) return;
-      if (group !== "ALL" && v.group !== group) return;
+      if (!matchesLibraryLocation(v, unit, lesson, group)) return;
       if (s && !v.en.toLowerCase().includes(s) && !v.cn.toLowerCase().includes(s)) return;
       const k = wk(v.en);
       if (flt === "wrong" && !study.wrongSet.has(k)) return;
@@ -47,7 +46,7 @@ export function LibraryView({ study }: { study: Study }) {
       out.push({ v, i });
     });
     return out;
-  }, [data, q, flt, unit, group, study.wrongSet, study.starSet]);
+  }, [data, q, flt, unit, lesson, group, study.wrongSet, study.starSet]);
 
   function save() {
     if (!edit) return;
@@ -96,19 +95,36 @@ export function LibraryView({ study }: { study: Study }) {
             setLimit(50);
           }}
         />
-        <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
           <label className="flex flex-col gap-1 text-xs text-muted">
             单元
             <Sel
               value={unit}
               onChange={(e) => {
                 setUnit(e.target.value);
+                setLesson("ALL");
                 setGroup("ALL");
                 setLimit(50);
               }}
             >
               <option value="ALL">全部单元</option>
               {units.map((value) => (
+                <option key={value} value={value}>{value}</option>
+              ))}
+            </Sel>
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted">
+            课时
+            <Sel
+              value={lesson}
+              onChange={(e) => {
+                setLesson(e.target.value);
+                setGroup("ALL");
+                setLimit(50);
+              }}
+            >
+              <option value="ALL">全部课时</option>
+              {lessons.map((value) => (
                 <option key={value} value={value}>{value}</option>
               ))}
             </Sel>
